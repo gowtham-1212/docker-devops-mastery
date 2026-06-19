@@ -19,7 +19,17 @@ const fastify = Fastify({
   }
 });
 
-mongoose.connect(process.env.MONGO_URI || 'mongodb://localhost  :27017/users');
+// Enable CORS (Cross-Origin Resource Sharing)
+fastify.addHook('onRequest', async (request, reply) => {
+  reply.header('Access-Control-Allow-Origin', '*');
+  reply.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+  reply.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  if (request.method === 'OPTIONS') {
+    return reply.status(200).send();
+  }
+});
+
+mongoose.connect(process.env.MONGO_URI || 'mongodb://localhost:27017/users');
 
 fastify.get('/users', async (request, reply) => {
   fastify.log.info({ event: 'USER_LIST_FETCH', user_agent: request.headers['user-agent'] });

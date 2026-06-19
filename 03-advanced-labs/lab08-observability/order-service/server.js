@@ -5,6 +5,17 @@ const fastify = Fastify({
   logger: { level: 'info' }
 });
 
+
+// Enable CORS (Cross-Origin Resource Sharing)
+fastify.addHook('onRequest', async (request, reply) => {
+  reply.header('Access-Control-Allow-Origin', '*');
+  reply.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+  reply.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  if (request.method === 'OPTIONS') {
+    return reply.status(200).send();
+  }
+});
+
 mongoose.connect(process.env.MONGO_URI || 'mongodb://localhost:27017/orders');
 
 fastify.get('/orders', async (request, reply) => {

@@ -4,9 +4,10 @@ function App() {
   const [logs, setLogs] = useState([]);
 
   const triggerLog = async (service) => {
-    // Map to the host-exposed ports of user-service (5001) and order-service (5002)
+    // Map to the host-exposed ports of user-service (5004) and order-service (5005)
     const port = service === 'user' ? 5004 : 5005;
     const path = service === 'user' ? 'users' : 'orders';
+    console.log(`HItting ++> http://localhost:${port}/${path}`)
     try {
       const res = await fetch(`http://localhost:${port}/${path}`);
       const data = await res.json();

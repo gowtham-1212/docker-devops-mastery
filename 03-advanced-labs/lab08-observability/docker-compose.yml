@@ -13,6 +13,9 @@ services:
     container_name: con_log_frontend
     ports: 
       - "5173:5173" # Vite development server port.
+    environment:
+      - VITE_USER_SERVICE_URL=http://localhost:5004
+      - VITE_ORDER_SERVICE_URL=http://localhost:5005
     networks: ["app-net"]
 
   # ---------------------------------------------------------
@@ -43,7 +46,7 @@ services:
     #   - So, we map host port 5001 to 'user-service' container port 3000.
     # =========================================================================
     ports:
-      - "5004:3000" # [Host Port 5001] -> [Container Port 3000] (Avoids Grafana conflict!)
+      - "5004:5004" # [Host Port 5001] -> [Container Port 3000] (Avoids Grafana conflict!)
     environment: 
       - MONGO_URI=mongodb://mongodb:27017/users
     networks: ["app-net"]
@@ -65,7 +68,7 @@ services:
     #     Docker directly to this container's port 3001.
     # =========================================================================
     ports:
-      - "5005:3001" # [Host Port 5002] -> [Container Port 3001]
+      - "5005:5005" # [Host Port 5002] -> [Container Port 3001]
     environment: 
       - MONGO_URI=mongodb://mongodb:27017/orders
     networks: ["app-net"]
