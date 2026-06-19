@@ -1,0 +1,28 @@
+version: '3.8'
+
+services:
+  mongo-db:
+    image: mongo:latest
+    container_name: con-mongo-db
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_DATABASE: sandbox
+    volumes:
+      - ./init-scripts/mongo-seed.js:/docker-entrypoint-initdb.d/mongo-seed.js:ro
+
+  postgres-db:
+    image: postgres:alpine
+    container_name: con-postgres-db
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: password123
+      POSTGRES_DB: devdb
+    volumes:
+      - ./init-scripts/postgres-seed.sql:/docker-entrypoint-initdb.d/postgres-seed.sql:ro
+
+volumes:
+  mongo-data:
+  postgres-data:

@@ -1,0 +1,8 @@
+node_modules
+.git
+.dockerignore
+docker-compose.yml
+README.md
+data/
+mongo-data/
+postgres-data/

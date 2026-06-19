@@ -1,0 +1,50 @@
+# 'services' defines the containers that make up your application.
+services:
+  
+  # ---------------------------------------------------------
+  # SERVICE: Next.js Application
+  # ---------------------------------------------------------
+  next-app:
+    # The 'build' section explicitly tells Docker how and where to build the image.
+    build:
+      context: ./next-app       # The folder on your host machine containing your app code
+      dockerfile: Dockerfile    # The specific name of the Dockerfile to execute
+      
+    # Maps Port 3000 on your local machine to Port 3000 inside the container.
+    ports:
+      - "3000:3000"
+      
+    # ---------------------------------------------------------
+    # THE MAGIC: Docker Compose Watch (Hot Reloading)
+    # ---------------------------------------------------------
+    # The 'develop' section enables Docker Compose Watch. 
+    # Run this using the command: `docker compose watch`
+    # It allows instant code syncing without having to manually rebuild 
+    # or restart containers when you save a file.
+    develop:
+      watch:
+        # RULE 1: Sync Code Changes Instantly
+        - action: sync
+          path: ./next-app      # Watch this folder on your Mac/PC
+          target: /app          # Instantly copy saved changes to this folder inside the container
+          ignore:
+            # CRITICAL: Never sync node_modules! 
+            # Your Mac/PC compiles packages differently than the Linux container.
+            # Ignoring this lets the container safely keep its own Linux dependencies.
+            - node_modules      
+            
+        # RULE 2: Rebuild on Dependency Changes
+        - action: rebuild
+          # If you install a new npm package (changing package.json), simple syncing isn't enough.
+          # This tells Docker to completely rebuild the image to run 'npm install' again.
+          path: ./next-app/package.json
+
+# ---------------------------------------------------------
+# NETWORKS DECLARATION
+# ---------------------------------------------------------
+networks:
+  # Modifies the default network that Compose automatically creates for these services.
+  default:
+    # Instead of generating a random name based on your folder structure, 
+    # it explicitly sets the internal LAN network name to 'hot-reload-network'.
+    name: hot-reload-network

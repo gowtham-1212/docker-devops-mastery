@@ -1,0 +1,99 @@
+# The version of the compose file format. 
+version: '3.8'
+
+# 'services' defines the 3 separate containers that make up your full-stack app.
+services:
+  
+  # ---------------------------------------------------------
+  # SERVICE 1: Frontend (React / Vite)
+  # ---------------------------------------------------------
+  frontend:
+    # Instead of pulling a pre-made image from Docker Hub, this tells Docker to 
+    # look inside the "./frontend" folder on your Mac, find the Dockerfile there, 
+    # and build a custom image from your actual code.
+    build: ./frontend
+    
+    # Assigns a clean name to the container so it's easy to identify.
+    container_name: mern-frontend
+    
+    # Maps Port 5173 on your Mac to Port 5173 inside the container.
+    # (5173 is the default port for Vite React apps).
+    ports:
+      - "5173:5173"
+    
+    environment:
+      # Tells your React app where to send API requests. 
+      # Note: Because React runs in the user's browser (outside of Docker), 
+      # "localhost" correctly refers to your Mac, which will route to the backend.
+      - VITE_API_URL=http://localhost:3000
+      
+    networks:
+      # Attaches this container to our custom internal network (defined at the bottom).
+      - mern-network
+      
+    depends_on:
+      # Tells Docker: "Do not start the frontend until the backend is up and running."
+      - backend
+
+  # ---------------------------------------------------------
+  # SERVICE 2: Backend (Node.js / Express)
+  # ---------------------------------------------------------
+  backend:
+    # Looks inside the "./backend" folder and builds a custom image using the Dockerfile there.
+    build: ./backend
+    container_name: mern-backend
+    
+    # Maps Port 3000 on your Mac to Port 3000 inside the container.
+    ports:
+      - "3000:3000"
+      
+    env_file:
+      # Instead of hardcoding secrets here, it reads all variables from a local ".env" file.
+      # This file usually contains your database connection string, JWT secrets, etc.
+      - .env
+      
+    networks:
+      - mern-network
+      
+    depends_on:
+      # Tells Docker: "Do not start the backend until MongoDB is up and running."
+      # This prevents your Node server from crashing trying to connect to a dead DB.
+      - mongodb
+
+  # ---------------------------------------------------------
+  # SERVICE 3: Database (MongoDB)
+  # ---------------------------------------------------------
+  mongodb:
+    # We don't need a custom build for the database, so we just pull the official image.
+    image: mongo:latest
+    container_name: mern-mongodb
+    
+    networks:
+      - mern-network
+      
+    # NOTICE: There is NO 'ports' section here! 
+    # This is a great security practice. It means MongoDB is completely isolated.
+    # You cannot access it directly from your Mac, but the 'backend' container CAN 
+    # access it because they share the 'mern-network'.
+    
+    volumes:
+      # Maps the named volume (defined below) to MongoDB's internal data folder.
+      # This ensures your user data survives even if you delete the container.
+      - mern-db-data:/data/db
+
+# ---------------------------------------------------------
+# NETWORKS DECLARATION
+# ---------------------------------------------------------
+networks:
+  mern-network:
+    # A 'bridge' network creates a private, isolated LAN just for these 3 containers.
+    # It allows the backend to connect to MongoDB simply by using the hostname 
+    # 'mongodb' (e.g., mongodb://mongodb:27017/mydb) instead of an IP address.
+    driver: bridge
+
+# ---------------------------------------------------------
+# VOLUMES DECLARATION
+# ---------------------------------------------------------
+volumes:
+  # Registers the persistent storage disk for MongoDB so data is not lost on restart.
+  mern-db-data:

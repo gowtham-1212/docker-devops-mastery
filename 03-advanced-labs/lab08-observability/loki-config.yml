@@ -1,0 +1,61 @@
+# ==============================================================================
+# LOKI CONFIGURATION (The Log Database)
+# ==============================================================================
+# Loki is a log aggregation system inspired by Prometheus. It is designed to 
+# be very cost-effective and easy to operate, as it does not index the contents 
+# of the logs, but rather a set of labels for each log stream.
+
+# ------------------------------------------------------------------------------
+# AUTHENTICATION
+# ------------------------------------------------------------------------------
+auth_enabled: false # Disable authentication for this local lab environment.
+
+# ------------------------------------------------------------------------------
+# SERVER SETTINGS
+# ------------------------------------------------------------------------------
+server:
+  http_listen_port: 3100 # The port Grafana will use to connect to Loki.
+  grpc_listen_port: 9096 # Internal port for high-performance communication.
+
+# ------------------------------------------------------------------------------
+# COMMON SETTINGS (Storage Paths)
+# ------------------------------------------------------------------------------
+common:
+  instance_addr: 127.0.0.1
+  path_prefix: /tmp/loki # Local directory where Loki stores its internal state.
+  storage:
+    filesystem:
+      chunks_directory: /tmp/loki/chunks # Where the actual log data (chunks) is saved.
+      rules_directory: /tmp/loki/rules   # Where alerting rules are stored.
+  replication_factor: 1 # Number of copies of data to keep (1 is enough for a lab).
+  ring:
+    kvstore:
+      store: inmemory # Keeps the cluster heartbeat in memory (simplest setup).
+
+# ------------------------------------------------------------------------------
+# SCHEMA CONFIG (Indexing Logic)
+# ------------------------------------------------------------------------------
+schema_config:
+  configs:
+    - from: 2020-10-24
+      store: boltdb-shipper # The database engine used to index the log labels.
+      object_store: filesystem # Save the actual log text to the local disk.
+      schema: v11
+      index:
+        prefix: index_
+        period: 24h # Create a new index file every 24 hours.
+
+# ------------------------------------------------------------------------------
+# LIMITS & RETENTION
+# ------------------------------------------------------------------------------
+limits_config:
+  enforce_metric_name: false
+  reject_old_samples: true
+  reject_old_samples_max_age: 168h # Reject logs older than 7 days.
+
+# ------------------------------------------------------------------------------
+# CHUNKS & INDEXING
+# ------------------------------------------------------------------------------
+table_manager:
+  retention_deletes_enabled: false # Set to true to automatically delete old logs.
+  retention_period: 0s # Default retention (forever in this lab).

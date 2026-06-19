@@ -1,0 +1,84 @@
+# The version of the compose file format.
+version: '3.8'
+
+services:
+  # ---------------------------------------------------------
+  # SERVICE 1: The Distroless API
+  # ---------------------------------------------------------
+  hardened-api:
+    # Builds the image using the Dockerfile in the current directory
+    build: .
+    container_name: hardened-api
+    
+    environment:
+      # Connection string pointing to the internal 'db' container
+      - DATABASE_URL=postgres://admin:password@hardened-db:5432/hardened_db
+      
+    depends_on:
+      db:
+        # ADVANCED: Instead of just waiting for the DB container to "start", 
+        # this tells Docker to wait until the DB is actually ready to accept 
+        # connections (based on the DB's healthcheck below) before starting the API.
+        # This prevents your Node.js app from crashing on boot!
+        condition: service_healthy
+        
+    healthcheck:
+      # THE DISTROLESS HACK: Because a distroless container has no 'curl' or 'wget', 
+      # we cannot use standard healthcheck commands. 
+      # Instead, we tell the Node.js binary itself to run a tiny inline script 
+      # using 'fetch' to ping its own /health endpoint.
+      test: ["CMD", "/nodejs/bin/node", "-e", "fetch('http://localhost:3000/health').then(r => r.ok ? process.exit(0) : process.exit(1))"]
+      interval: 10s       # Run this check every 10 seconds
+      timeout: 5s         # Fail the check if the API takes longer than 5s to respond
+      retries: 3          # Mark the container as "unhealthy" if it fails 3 times in a row
+      start_period: 5s    # Give the app a 5-second grace period to boot up before checking
+
+  # ---------------------------------------------------------
+  # SERVICE 2: The Database
+  # ---------------------------------------------------------
+  db:
+    image: postgres:alpine
+    container_name: hardened-db
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_USER=admin
+      - POSTGRES_PASSWORD=password
+      - POSTGRES_DB=hardened_db
+      
+    healthcheck:
+      # Uses Postgres's built-in tool (pg_isready) to verify the database 
+      # is fully booted up and accepting connections.
+      test: ["CMD-SHELL", "pg_isready -U admin -d hardened_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ---------------------------------------------------------
+  # SERVICE 3: The Uptime Monitor
+  # ---------------------------------------------------------
+  monitor:
+    # Uses a basic, lightweight Alpine Linux image
+    image: alpine:latest
+    container_name: uptime-monitor
+    depends_on:
+      # Waits for the API to start before the monitor starts
+      - hardened-api
+      
+    # Overrides the default container behavior to run an infinite shell loop.
+    # Every 30 seconds, it uses 'wget' to ping the internal API network address.
+    # If the ping fails, it prints "Ping Failed!".
+    command: >
+      sh -c "while true; do 
+              echo \"[$(date)] Pinging Hardened API...\";
+              wget -qO- http://hardened-api:3000/api/data || echo \"Ping Failed!\";
+              sleep 30;
+            done"
+
+# ---------------------------------------------------------
+# NETWORKS
+# ---------------------------------------------------------
+networks:
+  default:
+    # Explicitly names the isolated network all 3 containers will share
+    name: hardened-network

@@ -1,0 +1,102 @@
+# The version of the compose file format.
+# Version 3.8 is the standard for modern Docker Swarm deployments.
+version: '3.8'
+
+services:
+  # ---------------------------------------------------------
+  # SERVICE 1: API Gateway (Nginx) - The Front Door
+  # ---------------------------------------------------------
+  api-gateway:
+    image: nginx:alpine
+    ports:
+      # Exposes Port 80 to the outside world.
+      # Swarm's "Routing Mesh" ensures that no matter which physical server 
+      # a user connects to, traffic is routed to this Nginx service.
+      - "80:80"
+    networks:
+      # Connects to the public network so it can receive outside internet traffic.
+      - public-overlay
+      
+    deploy:
+      replicas: 2
+      update_config:
+        # Zero-Downtime Deployments: Updates 1 container at a time, 
+        # pausing for 10 seconds before updating the next one.
+        parallelism: 1
+        delay: 10s
+      restart_policy:
+        condition: on-failure
+
+  # ---------------------------------------------------------
+  # SERVICE 2: Orders Service (Backend Microservice)
+  # ---------------------------------------------------------
+  orders-service:
+    image: node:20-alpine
+    command: ["node", "-e", "console.log('Orders Service Running'); setInterval(() => {}, 1000);"]
+    networks:
+      # Connects ONLY to the private network. The public internet CANNOT reach this.
+      - private-overlay
+      
+    secrets:
+      # Injects the securely encrypted database password into this container.
+      - db_password
+      
+    deploy:
+      replicas: 3
+      resources:
+        # Prevents this service from hogging the server if it has a memory leak.
+        limits:
+          cpus: '0.50'
+          memory: 512M
+        # The minimum resources Docker must guarantee to schedule this container.
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+
+  # ---------------------------------------------------------
+  # SERVICE 3: Inventory Service (Backend Microservice)
+  # ---------------------------------------------------------
+  inventory-service:
+    image: node:20-alpine
+    command: ["node", "-e", "console.log('Inventory Service Running'); setInterval(() => {}, 1000);"]
+    networks:
+      # Because this shares the 'private-overlay' network with the Orders service,
+      # the Orders service and Inventory service can talk to each other securely!
+      - private-overlay
+      
+    deploy:
+      replicas: 2
+      update_config:
+        # Updates this service slightly faster (5s delay) than the gateway.
+        parallelism: 1
+        delay: 5s
+      resources:
+        # This service is lighter than Orders, so we give it stricter limits.
+        limits:
+          cpus: '0.30'
+          memory: 256M
+
+# ---------------------------------------------------------
+# NETWORKS
+# ---------------------------------------------------------
+networks:
+  public-overlay:
+    # 'overlay' allows containers to talk across different physical machines/nodes.
+    driver: overlay
+    
+  private-overlay:
+    driver: overlay
+    # 'internal: true' makes this a completely air-gapped network. 
+    # It has no outbound or inbound internet access. It is exclusively for 
+    # container-to-container communication.
+    internal: true
+
+# ---------------------------------------------------------
+# SECRETS
+# ---------------------------------------------------------
+secrets:
+  db_password:
+    # Tells Docker not to try creating this secret from a file. 
+    # It assumes you have already created it on your Swarm manager using:
+    # `docker secret create db_password ...`
+    external: true

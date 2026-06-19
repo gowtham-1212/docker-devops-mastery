@@ -1,0 +1,124 @@
+# ==============================================================================
+# DOCKER COMPOSE CONFIGURATION (The Observability Stack)
+# ==============================================================================
+version: '3.8'
+
+services:
+  # ---------------------------------------------------------
+  # SERVICE 1: React Frontend (User Interaction)
+  # ---------------------------------------------------------
+  frontend:
+    build: ./frontend
+    image: log_frontend
+    container_name: con_log_frontend
+    ports: 
+      - "5173:5173" # Vite development server port.
+    networks: ["app-net"]
+
+  # ---------------------------------------------------------
+  # SERVICE 2: User Microservice (Fastify + Logging)
+  # ---------------------------------------------------------
+  user-service:
+    build: ./user-service
+    image: log_user-service
+    container_name: con_log_user-service # Promtail uses this name as a label in Loki.
+    # =========================================================================
+    # DOCKER NETWORKING & PORT CONFLICT EXPLANATION:
+    # =========================================================================
+    # Inside the Docker bridge network ("app-net"), each container has its own 
+    # isolated IP address. This means:
+    #   - 'user-service' can run on port 3000 inside its container.
+    #   - 'grafana' can ALSO run on port 3000 inside its container.
+    # There is NO conflict inside the container network because their IPs differ!
+    #
+    # However, on your HOST machine (your physical laptop/computer):
+    #   - Only ONE process can bind to a port at a time.
+    #   - Since 'grafana' is mapped to host port 3000 ("3000:3000"), we cannot
+    #     map 'user-service' to host port 3000. It would cause a port conflict!
+    #
+    # Why do we need port mapping here?
+    #   - The React frontend code runs in the user's web browser.
+    #   - Web browsers run on the HOST machine, NOT inside the Docker network.
+    #   - Therefore, the browser must reach the services via the HOST's IP/ports.
+    #   - So, we map host port 5001 to 'user-service' container port 3000.
+    # =========================================================================
+    ports:
+      - "5004:3000" # [Host Port 5001] -> [Container Port 3000] (Avoids Grafana conflict!)
+    environment: 
+      - MONGO_URI=mongodb://mongodb:27017/users
+    networks: ["app-net"]
+    depends_on: ["mongodb"]
+
+  # ---------------------------------------------------------
+  # SERVICE 3: Order Microservice (Fastify + Logging)
+  # ---------------------------------------------------------
+  order-service:
+    build: ./order-service
+    image: log_order-service
+    container_name: con_log_order-service # Promtail uses this name as a label in Loki.
+    # =========================================================================
+    # DOCKER PORT EXPOSURE EXMAPLE:
+    # =========================================================================
+    #   - Format: "HOST_PORT:CONTAINER_PORT"
+    #   - We map host port 5002 to container port 3001.
+    #   - Any request from the browser to http://localhost:5002 is forwarded by
+    #     Docker directly to this container's port 3001.
+    # =========================================================================
+    ports:
+      - "5005:3001" # [Host Port 5002] -> [Container Port 3001]
+    environment: 
+      - MONGO_URI=mongodb://mongodb:27017/orders
+    networks: ["app-net"]
+    depends_on: ["mongodb"]
+
+  # ---------------------------------------------------------
+  # SERVICE 4: MongoDB (Persistent Storage)
+  # ---------------------------------------------------------
+  mongodb:
+    image: mongo:latest
+    networks: ["app-net"]
+
+  # ---------------------------------------------------------
+  # SERVICE 5: Loki (The Log Database)
+  # ---------------------------------------------------------
+  loki:
+    image: grafana/loki:latest
+    ports: 
+      - "3100:3100" # Port used by Grafana to query logs.
+    volumes: 
+      - ./loki-config.yml:/etc/loki/local-config.yaml # Mount our custom config.
+    command: -config.file=/etc/loki/local-config.yaml # Tell Loki where the config is.
+    networks: ["app-net"]
+
+  # ---------------------------------------------------------
+  # SERVICE 6: Promtail (The Log Collector)
+  # ---------------------------------------------------------
+  promtail:
+    image: grafana/promtail:latest
+    volumes:
+      - ./promtail-config.yml:/etc/promtail/config.yml # Mount our custom config.
+      # ACCESSING DOCKER: Promtail needs to talk to the Docker engine socket 
+      # and read the actual log files stored by Docker on the host machine.
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+    command: -config.file=/etc/promtail/config.yml
+    networks: ["app-net"]
+
+  # ---------------------------------------------------------
+  # SERVICE 7: Grafana (The Visualization Dashboard)
+  # ---------------------------------------------------------
+  grafana:
+    image: grafana/grafana:latest
+    ports: 
+      - "3000:3000" # The UI port (Default login: admin/admin).
+    networks: ["app-net"]
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin # Set the initial admin password.
+    depends_on: ["loki"]
+
+# ---------------------------------------------------------
+# NETWORK (Isolated Communication)
+# ---------------------------------------------------------
+networks:
+  app-net:
+    driver: bridge # Standard internal Docker network.

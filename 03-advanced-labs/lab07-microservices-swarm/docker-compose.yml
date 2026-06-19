@@ -1,0 +1,47 @@
+version: '3.8'
+
+services:
+  frontend:
+    build: ./frontend
+    image: swarm-frontend:latest
+    ports:
+      - "3000:3000"
+    networks:
+      - micro-network
+    depends_on:
+      - order-service
+      - inventory-service
+
+  order-service:
+    build: ./order-service
+    image: order-service:latest
+    ports:
+      - "3001:3001"
+    networks:
+      - micro-network
+    environment:
+      - DB_URL=postgres://admin:password@postgres:5432/orders
+
+  inventory-service:
+    build: ./inventory-service
+    image: inventory-service:latest
+    ports:
+      - "3002:3002"
+    networks:
+      - micro-network
+
+  postgres:
+    image: postgres:alpine
+    environment:
+      - POSTGRES_PASSWORD=password
+    networks:
+      - micro-network
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+
+networks:
+  micro-network:
+    driver: bridge
+
+volumes:
+  pg-data:

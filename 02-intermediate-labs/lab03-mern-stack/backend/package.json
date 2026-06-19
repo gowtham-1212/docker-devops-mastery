@@ -1,0 +1,13 @@
+{
+  "name": "mern-backend",
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node server.js"
+  },
+  "dependencies": {
+    "fastify": "^4.24.0",
+    "@fastify/cors": "^8.4.0",
+    "mongoose": "^8.0.0"
+  }
+}

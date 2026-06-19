@@ -1,0 +1,57 @@
+# ==============================================================================
+# PROMTAIL CONFIGURATION (The Log Shipping Agent)
+# ==============================================================================
+# Promtail is an agent which ships the contents of local logs to a private 
+# Loki instance. It is usually deployed to every machine that has applications 
+# running that need to be monitored.
+
+# ------------------------------------------------------------------------------
+# SERVER SETTINGS
+# ------------------------------------------------------------------------------
+server:
+  http_listen_port: 9080 # Internal management port for Promtail.
+  grpc_listen_port: 0
+
+# ------------------------------------------------------------------------------
+# POSITIONS (Tracking Progress)
+# ------------------------------------------------------------------------------
+# This file tracks which line of each log file was last read. 
+# This ensures that if Promtail restarts, it doesn't send duplicate logs.
+positions:
+  filename: /tmp/positions.yaml
+
+# ------------------------------------------------------------------------------
+# CLIENTS (Where to send the logs)
+# ------------------------------------------------------------------------------
+clients:
+  - url: http://loki:3100/loki/api/v1/push # The endpoint for our Loki container.
+
+# ------------------------------------------------------------------------------
+# SCRAPE CONFIGS (How to find and label logs)
+# ------------------------------------------------------------------------------
+scrape_configs:
+  # ---------------------------------------------------------
+  # JOB 1: Docker Container Logs (Automatic Discovery)
+  # ---------------------------------------------------------
+  - job_name: docker_containers
+    docker_sd_configs:
+      - host: unix:///var/run/docker.sock # Listen to the Docker engine directly.
+        refresh_interval: 5s # Check for new containers every 5 seconds.
+    
+    # ---------------------------------------------------------
+    # RELABELING (Organizing Logs)
+    # ---------------------------------------------------------
+    relabel_configs:
+      # Use the container name as a searchable label in Grafana.
+      # By default, Docker names look like '/user-service'. This regex removes the slash.
+      - source_labels: ['__meta_docker_container_name']
+        regex: '/(.*)'
+        target_label: 'container_name'
+      
+      # Use the image name as a label.
+      - source_labels: ['__meta_docker_container_image']
+        target_label: 'container_image'
+      
+      # Tag the log with the Docker Stack/Compose project name.
+      - source_labels: ['__meta_docker_container_label_com_docker_compose_project']
+        target_label: 'project_name'

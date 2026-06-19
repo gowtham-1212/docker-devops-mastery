@@ -1,0 +1,142 @@
+# The version of the compose file format. 
+# Version 3.8 is the modern standard for Docker Swarm deployments.
+version: '3.8'
+
+services:
+  # ---------------------------------------------------------
+  # SERVICE 1: Frontend (User Interface)
+  # ---------------------------------------------------------
+  frontend:
+    image: swarm-frontend:latest
+    ports:
+      # Maps external port 80 (standard HTTP) to internal container port 3000.
+      - "80:3000"
+    networks:
+      - overlay-net
+    environment:
+      # INTERNAL DNS: The frontend doesn't need to know the actual IP addresses of the 
+      # backend services. It just uses the service names ('order-service' & 'inventory-service'). 
+      # Docker Swarm acts as a load balancer and routes traffic to the healthy replicas.
+      - ORDER_SERVICE_URL=http://order-service:3001/api/orders
+      - INVENTORY_SERVICE_URL=http://inventory-service:3002/api/inventory
+    deploy:
+      replicas: 2
+      restart_policy:
+        condition: on-failure
+
+  # ---------------------------------------------------------
+  # SERVICE 2: Order Service (Backend API)
+  # ---------------------------------------------------------
+  order-service:
+    image: order-service:latest
+    # LAB UPDATE: Exposing port 3001 so we can load test the backend DIRECTLY
+    ports:
+      - "3001:3001"
+    networks:
+      - overlay-net
+    secrets:
+      # Grants this container access to the encrypted database password
+      - pg_password
+      
+    healthcheck:
+      # FIXED: Using a Node.js script for healthcheck. This is more reliable 
+      # than curl/wget because it uses the internal node runtime.
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3001/health').then(r => r.ok ? process.exit(0) : process.exit(1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+      
+    deploy:
+      replicas: 5
+      resources:
+        # Resource constraints prevent this container from eating up all the server's RAM/CPU.
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.1'
+          memory: 128M
+          
+      update_config:
+        parallelism: 1
+        delay: 10s
+        # TRUE ZERO DOWNTIME: 'start-first' forces Swarm to boot up the new version of 
+        # the container and wait for the healthcheck to pass BEFORE it shuts down the old one.
+        order: start-first
+        
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 3
+
+  # ---------------------------------------------------------
+  # SERVICE 3: Inventory Service (Backend API)
+  # ---------------------------------------------------------
+  inventory-service:
+    image: inventory-service:latest
+    # LAB UPDATE: Exposing port 3002 so we can load test the backend DIRECTLY
+    ports:
+      - "3002:3002"
+    networks:
+      - overlay-net
+    healthcheck:
+      # FIXED: Using Node.js fetch for healthcheck compatibility
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3002/health').then(r => r.ok ? process.exit(0) : process.exit(1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+    deploy:
+      replicas: 3
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+
+  # ---------------------------------------------------------
+  # SERVICE 4: Database (Postgres)
+  # ---------------------------------------------------------
+  postgres:
+    image: postgres:alpine
+    networks:
+      - overlay-net
+    environment:
+      # SECURITY BEST PRACTICE: Instead of a raw string password in the environment,
+      # Postgres reads the password directly from the securely injected secret file.
+      - POSTGRES_PASSWORD_FILE=/run/secrets/pg_password
+      - POSTGRES_USER=admin
+      - POSTGRES_DB=orders
+    secrets:
+      - pg_password
+    volumes:
+      # Persists database data across restarts.
+      - pg-prod-data:/var/lib/postgresql/data
+      
+    deploy:
+      # ---------------------------------------------------------
+      # PLACEMENT CONSTRAINTS (Crucial for Databases in Swarm)
+      # ---------------------------------------------------------
+      placement:
+        # Because volumes are tied to physical server hard drives, if Postgres restarted 
+        # on a different node, it would lose its data. This constraint forces Swarm to 
+        # ALWAYS run the database on the Swarm Manager node, keeping the data intact.
+        constraints: [node.role == manager]
+  
+# ---------------------------------------------------------
+# NETWORKS, VOLUMES & SECRETS
+# ---------------------------------------------------------
+networks:
+  overlay-net:
+    # 'overlay' spans multiple servers, allowing frontend and backends to talk to each other
+    driver: overlay
+
+volumes:
+  # Declares the named volume for Postgres data
+  pg-prod-data:
+
+secrets:
+  pg_password:
+    # 'external: true' means Docker expects this secret to already exist on the Swarm cluster.
+    # (Created via: echo "my-password" | docker secret create pg_password -)
+    external: true
