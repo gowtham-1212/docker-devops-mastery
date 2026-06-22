@@ -49,9 +49,9 @@ schema_config:
 # LIMITS & RETENTION
 # ------------------------------------------------------------------------------
 limits_config:
-  # enforce_metric_name: false
+  retention_period: 24h             # Keep logs for 1 day
   reject_old_samples: true
-  reject_old_samples_max_age: 168h # Reject logs older than 7 days.
+  reject_old_samples_max_age: 24h   # Reject incoming logs older than 1 day
   allow_structured_metadata: true
 
 # ------------------------------------------------------------------------------
@@ -60,3 +60,25 @@ limits_config:
 table_manager:
   retention_deletes_enabled: false # Set to true to automatically delete old logs.
   retention_period: 0s # Default retention (forever in this lab).
+
+
+# ------------------------------------------------------------------------------
+# 2. INGESTER (Force chunk flushing)
+# ------------------------------------------------------------------------------
+# We MUST add this section to force Loki to close files quickly. 
+# Otherwise, it holds them in memory for 2 hours, completely ignoring our 5m rule!
+ingester:
+  max_chunk_age: 2m               # Force Loki to close and save chunks every 2 minutes
+  chunk_idle_period: 1m           # Close chunks if no new logs arrive for 1 minute
+
+
+# ------------------------------------------------------------------------------
+# COMPACTOR (The Garbage Collector)
+# ------------------------------------------------------------------------------
+compactor:
+  working_directory: /tmp/loki/compactor
+  compaction_interval: 1m         # Wake up and check for old files EVERY MINUTE
+  retention_enabled: true
+  retention_delete_delay: 1m      # Override the default 2-hour safety delay to 1 minute
+  retention_delete_worker_count: 150
+  delete_request_store: filesystem # Required by modern Loki when retention is enabled

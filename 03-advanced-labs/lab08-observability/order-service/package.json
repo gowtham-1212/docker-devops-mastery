@@ -4,6 +4,7 @@
   "type": "module",
   "dependencies": {
     "fastify": "^4.24.0",
-    "mongoose": "^8.0.0"
+    "mongoose": "^8.0.0",
+    "prom-client": "^15.1.3"
   }
 }

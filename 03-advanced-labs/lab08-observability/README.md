@@ -72,3 +72,40 @@ docker-compose up --build -d
 3. In the "Label browser," select `container_name` and then `user-service`.
 4. Click **Run query**.
 5. **Magic:** You will see the JSON logs. Click on one to see the parsed fields (like `req.method` or `event`).
+
+### Prometheus & Docker Compose Architecture
+
+it works on a Pull Model. Instead of your Node.js apps sending data to Prometheus, Prometheus connects to your apps every 5-15 seconds and downloads the data from the /metrics endpoint.
+
+#### The Flow Diagram
+
+```mermaid
+graph TD
+    %% Define Nodes
+    Browser[User Browser / Frontend]
+    
+    subgraph Docker Bridge Network [Docker app-net]
+        OrderAPI[Order Service <br/> :3001]
+        UserAPI[User Service <br/> :3000]
+        
+        Prometheus[(Prometheus <br/> Time-Series DB)]
+        Grafana[Grafana <br/> Dashboard]
+    end
+
+    %% User Traffic
+    Browser -- "Hits /api/orders" --> OrderAPI
+    Browser -- "Hits /api/users" --> UserAPI
+
+    %% Internal Metric Tracking
+    OrderAPI -. "Increments <br> http_requests_total" .-> OrderAPI
+    UserAPI -. "Increments <br> http_requests_total" .-> UserAPI
+
+    %% Prometheus Scraping
+    Prometheus == "Scrapes /metrics <br> (Every 15s)" === OrderAPI
+    Prometheus == "Scrapes /metrics <br> (Every 15s)" === UserAPI
+
+    %% Grafana Querying
+    Grafana -- "Runs PromQL Queries <br> (e.g., rate(http_requests_total[5m]))" --> Prometheus
+```
+
+
